@@ -45,17 +45,36 @@ APPLY_PATCH()
 
     LOG "- Applying \"$(grep "^Subject:" "$PATCH" | sed "s/.*PATCH] //")\" to /$PARTITION/$FILE"
 
+    local PATCH_DIR="$APKTOOL_DIR/$PARTITION/${FILE//system\//}"
+
     # A decoded APK/JAR cache may already contain this patch from a previous
     # build. Only treat it as applied when the complete patch can be cleanly
     # reversed; incompatible or partially applied patches must still fail.
     if LC_ALL=C git apply \
-        --directory="$APKTOOL_DIR/$PARTITION/${FILE//system\//}" \
+        --directory="$PATCH_DIR" \
         --reverse --check --unsafe-paths "$PATCH" > /dev/null 2>&1; then
         LOG "  - Patch is already applied; skipping"
         return 0
     fi
 
-    EVAL "LC_ALL=C git apply --directory=\"$APKTOOL_DIR/$PARTITION/${FILE//system\//}\" --verbose --unsafe-paths \"$PATCH\"" || return 1
+    # Smali files may move between smali_classesN dirs across firmware
+    # versions. Relocate missing paths when the same class exists in exactly
+    # one other smali dir.
+    local TMP_PATCH SRC_PATH DST_PATH
+    TMP_PATCH="$(mktemp --suffix=.patch)"
+    cp -a "$PATCH" "$TMP_PATCH"
+    while read -r SRC_PATH; do
+        [[ "$SRC_PATH" == smali*/* ]] || continue
+        [ -e "$PATCH_DIR/$SRC_PATH" ] && continue
+        DST_PATH="$(find "$PATCH_DIR" -path "$PATCH_DIR/smali*/${SRC_PATH#*/}" -type f -printf "%P\n")"
+        if [ "$DST_PATH" ] && [ "$(wc -l <<< "$DST_PATH")" -eq 1 ]; then
+            LOG "  Relocating $SRC_PATH -> ${DST_PATH%%/*}"
+            SRC="$SRC_PATH" DST="$DST_PATH" perl -pi -e 's/(?<=[ab]\/)\Q$ENV{SRC}\E(?=$|\s)/$ENV{DST}/g' "$TMP_PATCH"
+        fi
+    done < <(sed -n "s|^--- a/||p" "$PATCH" | sort -u)
+
+    EVAL "LC_ALL=C git apply --directory=\"$PATCH_DIR\" --verbose --unsafe-paths \"$TMP_PATCH\"" || { rm -f "$TMP_PATCH"; return 1; }
+    rm -f "$TMP_PATCH"
 }
 
 # DECODE_APK <partition> <apk/jar>
