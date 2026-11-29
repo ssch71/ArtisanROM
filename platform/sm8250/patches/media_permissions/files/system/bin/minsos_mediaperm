@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Ported from MinsOS 29f4aef7; skip symbolic links and retry missing setgid bits.
+# Ported from MinsOS 29f4aef7 and b653ed50; skip symbolic links and retry missing setgid bits.
 # MinsOS I-188 / I-191: let apps write their own Android/media and Android/data folders again after sdcardfs was turned off.
 #
 # WHY, Android/media (I-188, measured 11-25 on the owner's S20+, y2q 2.0.0-beta5, and in Hayachi's report MinsOS_1155):
@@ -48,18 +48,27 @@ say() { log -t "$TAG" "$@" 2>/dev/null; }
 # Work from inside each folder. toybox find -exec ... + opens the current directory to come back to it, and init
 # starts this with cwd / (rootfs), which this domain may not read: 2.0.0-beta3/beta6 shipped without the cd and
 # every -exec failed with "find: .: Permission denied" while the counts still worked (11-26: "moved 0 of 7").
+#
+# No find -exec ... {} + either (MinsOS b653ed50, I-191, T970 beta3 11-27): MLBB's Android/data folder held
+# 226298 wrong entries and toybox find gave chown one batch too big for the kernel - "find: exec chown: Argument
+# list too long", "gave 0 of 226298". find -print0 | xargs -0 -r splits by size. chmod runs first, on the same
+# wrong entries, because after chown/chgrp the find predicate no longer matches them.
+# Errors are kept with first(), never "| head": head exits after its lines, and the next error chown writes
+# kills it with SIGPIPE halfway through the batch (reproduced with the device toybox under qemu).
+first() { _k=0; while [ "$_k" -lt "$1" ] && IFS= read -r _l; do echo "$_l"; _k=$((_k + 1)); done; cat > /dev/null; }
 
 # ---- Android/media: group 1023 (media_rw), which MediaProvider is in ----
 if cd "$D" 2>/dev/null; then
     N=$(find . ! -type l ! -group 1023 2>/dev/null | wc -l)
     if [ "$N" -eq 0 ]; then
         # Retry if an earlier run changed the group but could not retain setgid.
-        find . -type d ! -perm -2000 -exec chmod g+s {} + 2>/dev/null
+        find . -type d ! -perm -2000 -print0 2>/dev/null | xargs -0 -r chmod g+s 2>/dev/null
         say "all entries under $D are already group 1023"
     else
-        ERR=$(find . ! -type l ! -group 1023 -exec chgrp -h 1023 {} + -exec chmod g+rwX {} + 2>&1 | head -3)
+        find . ! -type l ! -group 1023 -print0 2>/dev/null | xargs -0 -r chmod g+rwX 2>/dev/null
+        ERR=$(find . ! -type l ! -group 1023 -print0 2>/dev/null | xargs -0 -r chgrp -h 1023 2>&1 | first 3)
         # chgrp clears the setgid bit on these directories (measured 11-26); they carry it on stock so new entries keep 1023.
-        find . -type d ! -perm -2000 -exec chmod g+s {} + 2>/dev/null
+        find . -type d ! -perm -2000 -print0 2>/dev/null | xargs -0 -r chmod g+s 2>/dev/null
         # chmod drops g+s silently without CAP_FSETID or group membership, so count what is left (11-26 T970).
         NS=$(find . -type d ! -perm -2000 2>/dev/null | wc -l)
         LEFT=$(find . ! -type l ! -group 1023 2>/dev/null | wc -l)
@@ -93,14 +102,15 @@ fix_pkgs() {
         if U=$(app_uid "$P"); then
             N=$(find . ! -type l \( ! -user "$U" -o ! -group "$_grp" \) 2>/dev/null | wc -l)
             if [ "$N" -gt 0 ]; then
-                E=$(find . ! -type l \( ! -user "$U" -o ! -group "$_grp" \) -exec chown -h "$U:$_grp" {} + -exec chmod g+rwX {} + 2>&1 | head -1)
-                find . -type d ! -perm -2000 -exec chmod g+s {} + 2>/dev/null
+                find . ! -type l \( ! -user "$U" -o ! -group "$_grp" \) -print0 2>/dev/null | xargs -0 -r chmod g+rwX 2>/dev/null
+                E=$(find . ! -type l \( ! -user "$U" -o ! -group "$_grp" \) -print0 2>/dev/null | xargs -0 -r chown -h "$U:$_grp" 2>&1 | first 1)
+                find . -type d ! -perm -2000 -print0 2>/dev/null | xargs -0 -r chmod g+s 2>/dev/null
                 NS=$((NS + $(find . -type d ! -perm -2000 2>/dev/null | wc -l)))
                 L=$(find . ! -type l \( ! -user "$U" -o ! -group "$_grp" \) 2>/dev/null | wc -l)
                 T=$((T + N)); M=$((M + N - L))
                 [ -n "$E" ] && [ -z "$ERR" ] && ERR="$P: $E"
             else
-                find . -type d ! -perm -2000 -exec chmod g+s {} + 2>/dev/null
+                find . -type d ! -perm -2000 -print0 2>/dev/null | xargs -0 -r chmod g+s 2>/dev/null
             fi
         else
             SKIP=$((SKIP + 1))
