@@ -1,0 +1,4 @@
+id=boot_display_mode
+name=Apply the user display mode after the boot animation
+author=ssch71
+description=The legacy HWC has no boot display mode, so the panel always starts at 1440x3200 and switching to the FHD+/HD+ user mode mid-boot breaks the Samsung boot animation layout. Keep the native mode until PHASE_BOOT_COMPLETED, then apply the stored user mode once.
