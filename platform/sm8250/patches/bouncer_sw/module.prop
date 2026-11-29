@@ -1,0 +1,4 @@
+id=bouncer_sw
+name=Recreate bouncer on screen width change
+author=ssch71
+description=Fixes oversized lockscreen PIN pad after the boot-time resolution switch.
