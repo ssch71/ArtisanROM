@@ -1,0 +1,4 @@
+id=gos_resolution_debounce
+name=Debounce GOS resolution change notifications
+author=ssch71
+description=Coalesce GameDisplayListener resolution notifications to GOS so the legacy HWC's delayed WQHD+ framebuffer switch no longer feeds a GOS frame rate override loop.
