@@ -437,8 +437,12 @@ if [ -f "$WORK_DIR/system/system/bin/sbauth" ] && \
 fi
 
 # Ensure PASS support (pre-API 35)
+# One UI 9 donors define sec_pass_data_file in their own system_ext policy, so the label can exist
+# even when the old vendor does not have it. Without PASS the Gallery private album cannot move files.
 if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "35" ]; then
-    if ! grep -q "sec_pass_data_file" "$WORK_DIR/vendor/etc/selinux/vendor_file_contexts"; then
+    if ! grep -q -s "sec_pass_data_file" "$WORK_DIR/vendor/etc/selinux/vendor_file_contexts" \
+            "$WORK_DIR/system_ext/etc/selinux/system_ext_file_contexts" \
+            "$WORK_DIR/system/system/system_ext/etc/selinux/system_ext_file_contexts"; then
         PATCHED=true
         SMALI_PATCH "system" "system/framework/services.jar" \
             "smali/com/android/server/StorageManagerService.smali" "return" \
