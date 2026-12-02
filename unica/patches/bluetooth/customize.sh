@@ -286,6 +286,29 @@ fi
 HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
     "$VK_FROM" "$VK_TO" > /dev/null
 
+# Fix le_impl getting stuck in DISARMING when LE Create Connection Cancel fails
+# Some controllers silently drop a pending LE (Extended) Create Connection and
+# reject the following cancel with COMMAND_DISALLOWED (0x0c) without ever sending
+# LE Connection Complete. on_create_connection_cancel_complete() then acks the
+# pause but leaves connectability_state_ at DISARMING, so the next OnPause()
+# never acks, LeAddressManager stays paused forever and every new advertising
+# set stalls after its random address step, leaking all controller adv slots.
+# Force the state back to DISARMED on that error path (drops a duplicate
+# Samsung [BLE_STACK] log call to make room).
+# Before: [adrp x0, ..; add x0, x0, ..; tst w8, #1; csinc x1, x9, x21, ne; bl ..]
+# After: [str wzr, [x20, #0x198]; nop; nop; nop; nop]
+# Only seen with the SM8250 (S20/Note20) controller, so keep it there.
+if [[ "$TARGET_PLATFORM" == "sm8250" ]]; then
+    if xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "e8034039e90b40f960d9ffb0004021911f0100722115959ae1530494884646391f05007121030054"; then
+        LOG "- Applying \"Fix LE connection state machine stuck in DISARMING\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "e8034039e90b40f960d9ffb0004021911f0100722115959ae1530494884646391f05007121030054" \
+            "e8034039e90b40f99f9a01b91f2003d51f2003d51f2003d51f2003d5884646391f05007121030054" > /dev/null
+    else
+        LOGW "No known LE create connection cancel fix available for the supplied libbluetooth_jni.so"
+    fi
+fi
+
 BUILD_APK_IN_APEX "$BT_APK"
 BUILD_APK_IN_APEX "$TMP_DIR/unknown/apex_payload/javalib/framework-bluetooth.jar"
 BUILD_PAYLOAD
