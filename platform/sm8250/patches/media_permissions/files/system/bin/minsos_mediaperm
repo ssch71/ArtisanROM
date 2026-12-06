@@ -36,8 +36,7 @@
 # Runs after user 0 CE storage is unlocked (folder names are encrypted before that). Idempotent:
 # only mismatched owners/groups and missing setgid bits are changed.
 # Every exit is 0; this is never worth a boot problem.
-# ponytail: user 0 only. Secure Folder / dual-app users and sdcardfs-era files elsewhere (Pictures 1023:1057,
-# in-place edits) are not covered - widen if a report shows them.
+# ponytail: user 0 only. Secure Folder / dual-app users are not covered - widen if a report shows them.
 set -u
 TAG=MinsOS-MediaPerm
 D=${MINSOS_MEDIAPERM_DIR:-/data/media/0/Android/media}
@@ -76,6 +75,22 @@ if cd "$D" 2>/dev/null; then
     fi
 else
     say "cannot enter $D - Android/media left alone"
+fi
+
+# ---- the public folders of internal storage: files made under sdcardfs kept another group or no group bits, so the
+# scanner skips them and apps get "Permission denied". Only wrong entries are touched. ----
+P0=${MINSOS_MEDIAPERM_PUBLIC_DIR:-/data/media/0}
+if cd "$P0" 2>/dev/null; then
+    N=$(find . -path ./Android -prune -o \( ! -group 1023 -o ! -perm -0060 \) ! -type l -print 2>/dev/null | wc -l)
+    if [ "$N" -gt 0 ]; then
+        ERR=$(find . -path ./Android -prune -o ! -group 1023 ! -type l -print0 2>/dev/null | xargs -0 -r chgrp -h 1023 2>&1 | first 3)
+        find . -path ./Android -prune -o ! -perm -0060 ! -type l -print0 2>/dev/null | xargs -0 -r chmod g+rwX 2>/dev/null
+        find . -path ./Android -prune -o -type d ! -perm -2000 -print0 2>/dev/null | xargs -0 -r chmod g+s 2>/dev/null
+        LEFT=$(find . -path ./Android -prune -o \( ! -group 1023 -o ! -perm -0060 \) ! -type l -print 2>/dev/null | wc -l)
+        say "opened $((N - LEFT)) of $N entries under $P0 to group 1023 (left: $LEFT)${ERR:+ - errors: $ERR}"
+    fi
+else
+    say "cannot enter $P0 - public folders left alone"
 fi
 
 # The app a package folder in Android/data belongs to: its owner if that is an app, else its user-0 ext gid - 20000.
