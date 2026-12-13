@@ -307,6 +307,21 @@ if [[ "$TARGET_PLATFORM" == "sm8250" ]]; then
     else
         LOGW "No known LE create connection cancel fix available for the supplied libbluetooth_jni.so"
     fi
+
+    # The SM8250 controller sometimes drops an LE link without ever sending Disconnection
+    # Complete (HCI Disconnect on it is rejected with 0x12), then hands the same handle to the
+    # next connection. GD defers that Connection Complete until the old handle disconnects,
+    # which never happens, so the new link and any later create cancel result hang forever.
+    # Tear the stale connection down via on_le_disconnect (CONNECTION_TIMEOUT) and only fall
+    # back to deferring if the handle is somehow still registered.
+    if xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "804340f9e103152ab8e10094000c0036e8030191e0f30091f30301914beaea9768208052e9034139cb348052a80319b8a83e4092f6a8fff0d6561491a87f3ba92cfd41d3"; then
+        LOG "- Applying \"Drop stale LE connection on handle reuse\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "804340f9e103152ab8e10094000c0036e8030191e0f30091f30301914beaea9768208052e9034139cb348052a80319b8a83e4092f6a8fff0d6561491a87f3ba92cfd41d3" \
+            "804340f9e103152ab8e10094000c0036e0031caae103152a02018052f4f7ff97804340f9e103152ab0e10094000b0036f6a8fff0d6561491b7a7ff90f71635911d000014" > /dev/null
+    else
+        LOGW "No known LE stale handle fix available for the supplied libbluetooth_jni.so"
+    fi
 fi
 
 BUILD_APK_IN_APEX "$BT_APK"
