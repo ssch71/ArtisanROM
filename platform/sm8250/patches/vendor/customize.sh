@@ -137,6 +137,19 @@ sed -i '/<mixPort name="deep_buffer"/,/<\/mixPort>/d' "$WORK_DIR/vendor/etc/audi
 sed -i 's/deep_buffer,//g' "$WORK_DIR/vendor/etc/audio_policy_configuration_base.xml"
 LOG_STEP_OUT
 
+# AudioService only accepts MODE_CALL_SCREENING when the loaded policy sets
+# call_screen_mode_supported. The kona HAL knows the mode, but the stock
+# base policy leaves it off, so call screening stays in MODE_RINGTONE and
+# the HAL rejects the VOICE_CALL capture ("voice call is not active").
+LOG_STEP_IN "- Enabling call screening audio mode"
+for f in "$WORK_DIR/vendor/etc/audio_policy_configuration_base.xml" \
+    "$WORK_DIR/vendor/etc/audio_policy_configuration.xml"; do
+    [ -f "$f" ] || continue
+    grep -q 'call_screen_mode_supported' "$f" && continue
+    sed -i 's|<globalConfiguration |<globalConfiguration call_screen_mode_supported="true" |' "$f"
+done
+LOG_STEP_OUT
+
 # Multi-resolution SurfaceFlinger builds take the native panel density from
 # ro.sf.init.lcd_density and fall back to 213 (tvdpi) when it is unset.
 # FHD-only targets such as r8q never set it, so they report a 213 dpi
