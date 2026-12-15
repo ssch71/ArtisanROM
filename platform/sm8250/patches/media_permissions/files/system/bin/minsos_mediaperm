@@ -36,12 +36,11 @@
 # Runs after user 0 CE storage is unlocked (folder names are encrypted before that). Idempotent:
 # only mismatched owners/groups and missing setgid bits are changed.
 # Every exit is 0; this is never worth a boot problem.
-# ponytail: user 0 only. Secure Folder / dual-app users are not covered - widen if a report shows them.
+# Secondary users, Dual Messenger (95) and Secure Folder (150) too (MinsOS 454156661, I-112): sdcardfs wrote user N folders
+# as group N*100000+1023, but every MediaProvider only has plain 1023. Public folders (DCIM, Pictures...): MinsOS 1c851bdbd.
 set -u
 TAG=MinsOS-MediaPerm
-D=${MINSOS_MEDIAPERM_DIR:-/data/media/0/Android/media}
-DD=${MINSOS_MEDIAPERM_DATA_DIR:-/data/media/0/Android/data}
-OB=${MINSOS_MEDIAPERM_OBB_DIR:-/data/media/0/Android/obb}
+ROOT=${MINSOS_MEDIAPERM_ROOT:-/data/media}
 say() { log -t "$TAG" "$@" 2>/dev/null; }
 
 # Work from inside each folder. toybox find -exec ... + opens the current directory to come back to it, and init
@@ -55,6 +54,12 @@ say() { log -t "$TAG" "$@" 2>/dev/null; }
 # Errors are kept with first(), never "| head": head exits after its lines, and the next error chown writes
 # kills it with SIGPIPE halfway through the batch (reproduced with the device toybox under qemu).
 first() { _k=0; while [ "$_k" -lt "$1" ] && IFS= read -r _l; do echo "$_l"; _k=$((_k + 1)); done; cat > /dev/null; }
+
+# fix_user <user id>: everything up to the closing parenthesis, in a subshell because it changes directory.
+fix_user() (
+D=$ROOT/$1/Android/media
+DD=$ROOT/$1/Android/data
+OB=$ROOT/$1/Android/obb
 
 # ---- Android/media: group 1023 (media_rw), which MediaProvider is in ----
 if cd "$D" 2>/dev/null; then
@@ -79,7 +84,7 @@ fi
 
 # ---- the public folders of internal storage: files made under sdcardfs kept another group or no group bits, so the
 # scanner skips them and apps get "Permission denied". Only wrong entries are touched. ----
-P0=${MINSOS_MEDIAPERM_PUBLIC_DIR:-/data/media/0}
+P0=$ROOT/$1
 if cd "$P0" 2>/dev/null; then
     N=$(find . -path ./Android -prune -o \( ! -group 1023 -o ! -perm -0060 \) ! -type l -print 2>/dev/null | wc -l)
     if [ "$N" -gt 0 ]; then
@@ -93,14 +98,15 @@ else
     say "cannot enter $P0 - public folders left alone"
 fi
 
-# The app a package folder in Android/data belongs to: its owner if that is an app, else its user-0 ext gid - 20000.
+# The app a package folder in Android/data belongs to: its owner if that is an app, else its ext gid - 20000.
+# Both carry the user (N*100000 + app id), so the ranges are checked on the app id.
 app_uid() {
     _u=$(stat -c %u "$DD/$1" 2>/dev/null); _g=$(stat -c %g "$DD/$1" 2>/dev/null)
     [ ! -L "$DD/$1" ] || return 1
     case "$_u" in ''|*[!0-9]*) return 1 ;; esac
     case "$_g" in ''|*[!0-9]*) return 1 ;; esac
-    if [ "$_u" -ge 10000 ] && [ "$_u" -le 19999 ]; then echo "$_u"
-    elif [ "$_g" -ge 30000 ] && [ "$_g" -le 39999 ]; then echo $((_g - 20000))
+    if [ $((_u % 100000)) -ge 10000 ] && [ $((_u % 100000)) -le 19999 ]; then echo "$_u"
+    elif [ $((_g % 100000)) -ge 30000 ] && [ $((_g % 100000)) -le 39999 ]; then echo $((_g - 20000))
     else return 1; fi
 }
 
@@ -138,4 +144,20 @@ fix_pkgs() {
 # ---- Android/data (ext_data_rw 1078), then Android/obb (ext_obb_rw 1079), which looks its uid up in Android/data ----
 fix_pkgs "$DD" 1078 Android/data
 fix_pkgs "$OB" 1079 Android/obb
+)
+
+fix_user 0
+
+# A locked user has encrypted folder names, so "Android" is not found until its first unlock. No such user: ends at once.
+WAIT=""
+for U in 10 11 12 13 14 15 16 17 18 19 95 150; do [ -d "$ROOT/$U" ] && WAIT="$WAIT $U"; done
+while [ -n "$WAIT" ]; do
+    NEXT=""
+    for U in $WAIT; do
+        if [ -d "$ROOT/$U/Android" ]; then fix_user "$U"
+        elif [ -d "$ROOT/$U" ]; then NEXT="$NEXT $U"; fi
+    done
+    WAIT=$NEXT
+    [ -n "$WAIT" ] && sleep "${MINSOS_MEDIAPERM_POLL:-30}"
+done
 exit 0
