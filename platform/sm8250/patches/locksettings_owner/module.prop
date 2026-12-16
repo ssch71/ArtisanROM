@@ -1,0 +1,6 @@
+id=locksettings_owner
+name=Keep locksettings.db owned by system
+version=v1
+versionCode=1
+author=MinsOS
+description=An early root process can create locksettings.db as root. The system then cannot open it and the phone bootloops. Give it back to system on every boot; the content is never touched (I-224).
