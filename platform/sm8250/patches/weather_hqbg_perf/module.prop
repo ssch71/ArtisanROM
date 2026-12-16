@@ -1,4 +1,4 @@
 id=weather_hqbg_perf
-name=Samsung Weather prebuilt with HQ background
+name=Weather HQ background on SM8250
 author=ssch71
-description=Ship the Galaxy Store Samsung Weather and classify SM8250 as a high-performance device so the animated HQ background character is used instead of the static LOWEST fallback.
+description=Classify SM8250 as a high-performance device in Samsung Weather so the animated HQ background character is used instead of the static LOWEST fallback.
