@@ -12,7 +12,7 @@ SKIPUNZIP=1
 #   slot 2's UIM status reads the next object as a Region. The stock N9860 library has 16 bytes (two slots).
 #   With the four stock files swapped in by hand rild stopped crashing and SIM 1 got LTE data; SIM 2 also needs
 #   the "dsds" SIM configuration and the manifest's second slot.
-# zz_overseas_dualsim_chn stays S20 only: libsec-ril.so differs on every model. SM-N9810 (c1q) is not handled.
+# zz_overseas_dualsim_chn stays S20 only: libsec-ril.so differs on every model. SM-N9810 has its own module in c1q.
 
 LOG_STEP_IN "- Second SIM on the SM-N9860"
 
