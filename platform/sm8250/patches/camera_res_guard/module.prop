@@ -1,0 +1,6 @@
+id=camera_res_guard
+name=Camera resolution -1 guard
+version=v1
+versionCode=1
+author=MinsOS
+description=Without the 16:9, 1:1 and full ratio high resolution keys Samsung Camera saves resolution id -1 and then crashes on every start. Map -1 to the default back resolution.
