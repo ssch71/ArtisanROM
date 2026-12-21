@@ -34,6 +34,12 @@ ADD_TO_WORK_DIR "a73xqxx" "system" "system/lib64/libsecimaging_pdk.camera.samsun
 ADD_TARGET_CAMERA_LIB "system/lib64/libsuperresolution.arcsoft.so" "public.libraries-arcsoft.txt"
 ADD_TARGET_CAMERA_LIB "system/lib64/libsuperresolution_wrapper_v2.camera.samsung.so" "public.libraries-camera.samsung.txt"
 ADD_TARGET_CAMERA_LIB "system/lib64/libveengine.arcsoft.so"
+# Food mode loads this library, take it from the stock firmware (MinsOS I-263)
+ADD_TARGET_CAMERA_LIB "system/lib64/libFoodDetector.camera.samsung.so"
+if [ -f "$WORK_DIR/system/system/lib64/libFoodDetector.camera.samsung.so" ] && \
+        ! grep -qxF "libFoodDetector.camera.samsung.so" "$WORK_DIR/system/system/etc/public.libraries-camera.samsung.txt"; then
+    EVAL "echo \"libFoodDetector.camera.samsung.so\" >> \"$WORK_DIR/system/system/etc/public.libraries-camera.samsung.txt\""
+fi
 unset -f ADD_TARGET_CAMERA_LIB
 unset TARGET_FW_SYSTEM
 
