@@ -1,0 +1,46 @@
+From: GoRhanHee <gorhanhee01@gmail.com>
+Subject: [PATCH] Wait for the current system_server to finish booting before HMA filtering
+
+sys.boot_completed stays 1 when only system_server restarts. The package list
+was then filtered inside the PackageManagerService constructor, where reading
+Settings.System throws because ActivityManager does not exist yet, so a single
+system_server crash became a bootloop. Use the boot phase of this process.
+
+diff --git a/smali_classes2/com/android/server/pm/ComputerEngine.smali b/smali_classes2/com/android/server/pm/ComputerEngine.smali
+--- a/smali_classes2/com/android/server/pm/ComputerEngine.smali
++++ b/smali_classes2/com/android/server/pm/ComputerEngine.smali
+@@ -586,14 +586,30 @@
+ .method public static isBootCompleted()Z
+     .locals 2
+ 
+-    const-string/jumbo v0, "sys.boot_completed"
++    const-class v0, Lcom/android/server/SystemServiceManager;
+ 
+-    const/4 v1, 0x0
++    invoke-static {v0}, Lcom/android/server/LocalServices;->getService(Ljava/lang/Class;)Ljava/lang/Object;
+ 
+-    invoke-static {v0, v1}, Landroid/os/SystemProperties;->getBoolean(Ljava/lang/String;Z)Z
++    move-result-object v0
+ 
+-    move-result v0
++    check-cast v0, Lcom/android/server/SystemServiceManager;
+ 
++    if-eqz v0, :hma_not_booted
++
++    iget v0, v0, Lcom/android/server/SystemServiceManager;->mCurrentPhase:I
++
++    # SystemService.PHASE_BOOT_COMPLETED
++    const/16 v1, 0x3e8
++
++    if-lt v0, v1, :hma_not_booted
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :hma_not_booted
++    const/4 v0, 0x0
++
+     return v0
+ .end method
+ 
