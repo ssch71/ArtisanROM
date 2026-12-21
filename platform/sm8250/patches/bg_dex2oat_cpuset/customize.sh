@@ -1,3 +1,4 @@
+# shellcheck disable=SC2034 # read by apply_modules.sh
 SKIPUNZIP=1
 
 LOG_STEP_IN "- dex2oat: background work on little cores (0,1,2,3), SystemUI compiled with speed at boot"

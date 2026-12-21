@@ -1,3 +1,4 @@
+# shellcheck disable=SC2034 # read by apply_modules.sh
 SKIPUNZIP=1
 
 LOG_STEP_IN "- Invalidating PackageManager's parse cache when the ROM version changes"

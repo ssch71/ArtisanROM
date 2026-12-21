@@ -17,6 +17,7 @@
 # query this->getPropertyStringInternal("securityLevel") (gLock already held) and set *required=true
 # iff the property equals "L1". Audio, ClearKey, L3, SW_SECURE_*, and HW_SECURE_CRYPTO return false;
 # HAL >=1.4 and AIDL paths are untouched.
+# shellcheck disable=SC2034 # read by apply_modules.sh
 SKIPUNZIP=1
 
 _DRM64="$WORK_DIR/system/system/lib64/libmediadrm.so"

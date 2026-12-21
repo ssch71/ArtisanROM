@@ -15,6 +15,7 @@
 # starts any service.
 #
 # All our targets run the 4.19 kernel, phones included.
+# shellcheck disable=SC2034 # read by apply_modules.sh
 SKIPUNZIP=1
 
 SET_PROP "system" "apexd.config.use_fiemap" "false"
