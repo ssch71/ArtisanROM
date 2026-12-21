@@ -6,24 +6,20 @@ SKIPUNZIP=1
 # From MinsOS dcb710f81 (I-237): the second SIM on the SM-N9860 Note20 Ultra 5G (Hong Kong/China, dual SIM).
 # c2q runs the Korean single-SIM vendor (SM-N986N).
 #
-# MEASURED by MinsOS (tester SM-N9860 TGY, 50 rild tombstones):
-#   Region::LoadNetworkTypeCapability <- Region::IsNtcCountry <- QmiUimCache::UpdateUimStatus -> SEGV.
-#   Region::mInstance in the Korean libsec-ril.so is 8 bytes (one slot) and GetInstance has no bounds check, so
-#   slot 2's UIM status reads the next object as a Region. The stock N9860 library has 16 bytes (two slots).
-#   With the four stock files swapped in by hand rild stopped crashing and SIM 1 got LTE data; SIM 2 also needs
-#   the "dsds" SIM configuration and the manifest's second slot.
-# zz_overseas_dualsim_chn stays S20 only: libsec-ril.so differs on every model. SM-N9810 has its own module in c1q.
+# The Korean secril_config_svc sets one slot, but the N9860 modem reports DSDS: the framework waits for IRadio/slot2,
+# com.android.phone is killed every 61 s and the baseband stays empty (SM-N9860 on 964be58ac). The stock N9860
+# service sets two slots.
 
 LOG_STEP_IN "- Second SIM on the SM-N9860"
 
 _H="$SRC_DIR/prebuilts/samsung/n9860tgy/vendor"
-for _F in bin/secril_config_svc bin/hw/rild lib64/libsec-ril.so lib64/libril_sem.so; do
+for _F in bin/secril_config_svc bin/hw/rild; do
     [ -f "$_H/$_F" ] || { ABORT "Missing prebuilts/samsung/n9860tgy/vendor/$_F"; return 1; }
 done
-# The root cause: the library we ship must have the two-slot Region table.
-_Z="$(readelf -Ws --wide "$_H/lib64/libsec-ril.so" | awk '$8 == "_ZN6Region9mInstanceE" { print $3; exit }')"
-[ "${_Z:-0}" -ge 16 ] \
-    || { ABORT "[$TARGET_CODENAME] SM-N9860 libsec-ril.so has Region::mInstance size '$_Z' (want 16 or more, two slots)"; return 1; }
+# Not the stock RIL libraries: they need SemTelephonyProps symbols the shared libSemTelephonyProps.so lacks, so rild
+# could not load them (SM-N9860 on 34c4174df). The shared pair has two slots and works on an SM-N9860 with this
+# configuration service and rild.
+bash "$SRC_DIR/platform/sm8250/overseas/check_ril.sh" "$WORK_DIR/vendor/lib64" || return 1
 
 # The shared vendor manifest already declares the second radio slot.
 bash "$SRC_DIR/platform/sm8250/overseas/vendor_manifest.sh" radio \
@@ -46,7 +42,7 @@ if grep -q 'exec_start sim_config' "$_R" || ! grep -q '^service sim_config /vend
 fi
 ADD_TO_WORK_DIR "$MODPATH/files" "vendor" "etc/init/minsos_dualsim_n9860.rc" 0 0 644 "u:object_r:vendor_configs_file:s0" || return 1
 
-# The N9860 radio trio next to the Korean one; the rc binds it over on the N9860 only. vendor_file_contexts has no
+# The N9860 rild next to the Korean one; the rc binds it over on the N9860 only. vendor_file_contexts has no
 # catch-all, so the two folders are listed before ADD_TO_WORK_DIR adds them with an empty label.
 for _E in vendor/minsos vendor/minsos/ril_n9860; do
     grep -q "^$_E " "$WORK_DIR/configs/fs_config-vendor" \
@@ -54,21 +50,18 @@ for _E in vendor/minsos vendor/minsos/ril_n9860; do
     grep -q "^/$_E " "$WORK_DIR/configs/file_context-vendor" \
         || echo "/$_E u:object_r:vendor_file:s0" >> "$WORK_DIR/configs/file_context-vendor"
 done
-cp -a "$_H/bin/hw/rild" "$_H/lib64/libsec-ril.so" "$_H/lib64/libril_sem.so" "$_T/vendor/minsos/ril_n9860/" || return 1
+cp -a "$_H/bin/hw/rild" "$_T/vendor/minsos/ril_n9860/" || return 1
 # A bind mount shows the source inode, so rild keeps rild_exec for init's switch into the rild domain.
 ADD_TO_WORK_DIR "$_T" "vendor" "minsos/ril_n9860/rild" 0 2000 755 "u:object_r:rild_exec:s0" || return 1
-ADD_TO_WORK_DIR "$_T" "vendor" "minsos/ril_n9860/libsec-ril.so" 0 0 644 "u:object_r:vendor_file:s0" || return 1
-ADD_TO_WORK_DIR "$_T" "vendor" "minsos/ril_n9860/libril_sem.so" 0 0 644 "u:object_r:vendor_file:s0" || return 1
 grep -qE '^/vendor/minsos[^ ]* *$' "$WORK_DIR/configs/file_context-vendor" \
     && { ABORT "[$TARGET_CODENAME] a /vendor/minsos entry has no label in file_context-vendor"; return 1; }
 rm -rf "$_T"
 
-# init may mount on vendor directories only; the three binds are on files.
+# init may mount on vendor directories only; the bind is on a file.
 _C="$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
 [ "$(grep -c '^(allow init_30_0 rild_exec (file (read getattr map execute open)))$' "$_C")" = 1 ] \
     || { ABORT "[$TARGET_CODENAME] vendor_sepolicy.cil no longer has init's rild_exec rule; re-check the names"; return 1; }
 LOG "- Patching /vendor/etc/selinux/vendor_sepolicy.cil"
-printf '%s\n' "(allow init_30_0 rild_exec (file (mounton)))" \
-    "(allow init_30_0 vendor_file_30_0 (file (mounton)))" >> "$_C" || return 1
+echo "(allow init_30_0 rild_exec (file (mounton)))" >> "$_C" || return 1
 unset _H _F _Z _T _R _E _C
 LOG_STEP_OUT

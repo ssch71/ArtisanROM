@@ -22,10 +22,8 @@ on fs && property:vendor.minsos.sim_config=ss
 on fs && property:vendor.minsos.sim_config=n9860
     exec_start sim_config_ds
 
-# The Korean libsec-ril.so has one Region slot and no bounds check (I-237); the stock N9860 rild, libsec-ril.so and
-# libril_sem.so replace it on the N9860. post-fs-data: in the namespace the radio services start in, before
+# The stock N9860 rild goes over the Korean one; the RIL libraries stay the shared ones.
+# post-fs-data: in the namespace the radio services start in, before
 # class main starts ril-daemon (same place as dualsim_chn and dualsim_r8q).
 on post-fs-data && property:vendor.minsos.sim_config=n9860
     mount none /vendor/minsos/ril_n9860/rild /vendor/bin/hw/rild bind
-    mount none /vendor/minsos/ril_n9860/libsec-ril.so /vendor/lib64/libsec-ril.so bind
-    mount none /vendor/minsos/ril_n9860/libril_sem.so /vendor/lib64/libril_sem.so bind

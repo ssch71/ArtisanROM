@@ -3,4 +3,4 @@ name=Second SIM on the SM-N9860 Note20 Ultra 5G
 version=v1
 versionCode=1
 author=MinsOS
-description=The Note20 Ultra runs the Korean single-SIM vendor (SM-N986N). Its libsec-ril.so keeps one slot in Region::mInstance and does not check the slot number, so on the dual-SIM Hong Kong/China SM-N9860 a card in slot 2 made rild crash every few seconds (I-237). On the SM-N9860 only, the stock N9860 configuration service runs instead and the stock N9860 rild, libsec-ril.so and libril_sem.so are bound over the Korean ones; the manifest declares the second slot as on the dual-SIM S20 models.
+description=The Note20 Ultra runs the Korean single-SIM vendor (SM-N986N). Its SIM configuration service sets one slot, so on the dual-SIM Hong Kong/China SM-N9860 the phone process waited for a second one that was never registered and there was no signal. On the SM-N9860 only, the stock N9860 configuration service and rild run instead; the RIL libraries stay the shared ones and the manifest declares the second slot.
