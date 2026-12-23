@@ -1,0 +1,6 @@
+id=sdhms_taboost
+name=SDHMS: SM8250 top-app boost (Enhanced processing)
+version=v1
+versionCode=1
+author=ssch71, Salvo Giangreco
+description=One UI 9 SDHMS has no SM8250 boost controller, so the Enhanced processing toggle (sem_enhanced_cpu_responsiveness) is saved but nothing acts on it. Points the SM8350 controller at SM8250. Based on "Restore SM8250 TABoostController" (target/r8q/patches/dvfs), but finds the obfuscated classes by content.
