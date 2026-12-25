@@ -427,6 +427,29 @@ if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "36" ]; then
     unset KERNEL_VERSION LEGACY_KERNEL
 fi
 
+# Support native zygote (pre-kernel 5.9)
+# - zygote_next goes through every capability it knows and aborts if the kernel does not have one of them
+#   (CAP_CHECKPOINT_RESTORE is 5.9+). No app can start anymore until the watchdog restarts the framework.
+# - Report the unknown ones as not in the bounding set. This path is never taken on newer kernels.
+if [ -f "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" ]; then
+    EXTRACT_KERNEL_IMAGE
+    KERNEL_VERSION="$(grep -a -o -m 1 "Linux version [0-9]*\.[0-9]*" "$TMP_DIR/out/kernel" | awk '{print $3}')"
+
+    if [ ! "$KERNEL_VERSION" ] || [ "${KERNEL_VERSION%%.*}" -lt "5" ] || \
+            { [[ "${KERNEL_VERSION%%.*}" == "5" ]] && [ "${KERNEL_VERSION#*.}" -lt "9" ]; }; then
+        if xxd -p -c 0 "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" | grep -q "1f040031200100541f000071f3008052e0d79f1a"; then
+            PATCHED=true
+            # [b.eq #0x3720] -> [nop]
+            HEX_PATCH "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" \
+                "1f040031200100541f000071f3008052e0d79f1a" "1f0400311f2003d51f000071f3008052e0d79f1a"
+        else
+            LOGW "Unknown libcap_rust.dylib.so, apps with a native zygote (Chrome) may restart the framework"
+        fi
+    fi
+
+    unset KERNEL_VERSION
+fi
+
 # Ensure sbauth support in target firmware
 TARGET_FIRMWARE_PATH="$(cut -d "/" -f 1 -s <<< "$TARGET_FIRMWARE")_$(cut -d "/" -f 2 -s <<< "$TARGET_FIRMWARE")"
 if [ -f "$WORK_DIR/system/system/bin/sbauth" ] && \
