@@ -53,6 +53,9 @@ PROFILES = [
 ]
 
 
+PROFILES.append(dict(PROFILES[0], name="SM-S911N (One UI 9, GZL2)", size=2681264))
+
+
 def regions(p):
     c1 = CAVE1 + b(p["cave1"] + len(CAVE1) // 2, p["hook1"] + 4)
     c2 = CAVE2 + b(p["cave2"] + len(CAVE2) // 2, p["hook2"] + 4)
