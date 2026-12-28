@@ -445,3 +445,52 @@ unset SOURCE_FIRMWARE_PATH TARGET_FIRMWARE_PATH \
     SOURCE_CAMERA_CONFIG_VENDOR_LIB_INFO TARGET_CAMERA_CONFIG_VENDOR_LIB_INFO \
     SOURCE_CAMERA_DOCUMENTSCAN_SOLUTIONS TARGET_CAMERA_DOCUMENTSCAN_SOLUTIONS
 unset -f _LOG LOG_MISSING_PATCHES _HEX_PATCH_IF_FOUND
+# Smooth zoom (AvailableFeature.SMOOTH_ZOOM)
+# The camera app reads this from the HAL (samsung.android.control.availableFeatures),
+# not from camera-feature.xml, so force the app-side check to true instead.
+SMOOTH_ZOOM_APK="system/priv-app/SamsungCamera/SamsungCamera.apk"
+if [ -f "$WORK_DIR/system/$SMOOTH_ZOOM_APK" ]; then
+    DECODE_APK "system" "$SMOOTH_ZOOM_APK" || ABORT "Failed to decode SamsungCamera.apk"
+    SMOOTH_ZOOM_DIR="$APKTOOL_DIR/system/${SMOOTH_ZOOM_APK#system/}"
+    SMOOTH_ZOOM_PATCHED=0
+    while IFS= read -r SMOOTH_ZOOM_SMALI; do
+        [ "$SMOOTH_ZOOM_SMALI" ] || continue
+        [[ "$SMOOTH_ZOOM_SMALI" == */AvailableFeature.smali ]] && continue
+        if awk '
+            /^\.method/ { inm = 1; hdr = $0; buf = $0 ORS; hit = 0; next }
+            inm {
+                buf = buf $0 ORS
+                if (index($0, "AvailableFeature;->SMOOTH_ZOOM:")) hit = 1
+                if ($0 ~ /^\.end method/) {
+                    inm = 0
+                    if (hit && hdr ~ /\(\)Z$/ && hdr !~ / static /) {
+                        print hdr
+                        print "    .locals 1"
+                        print ""
+                        print "    const/4 v0, 0x1"
+                        print ""
+                        print "    return v0"
+                        print ".end method"
+                        n++
+                    } else {
+                        printf "%s", buf
+                    }
+                }
+                next
+            }
+            { print }
+            END { exit (n > 0) ? 0 : 1 }
+        ' "$SMOOTH_ZOOM_SMALI" > "$SMOOTH_ZOOM_SMALI.tmp"; then
+            mv "$SMOOTH_ZOOM_SMALI.tmp" "$SMOOTH_ZOOM_SMALI"
+            LOG "- Forcing smooth zoom in ${SMOOTH_ZOOM_SMALI#"$SMOOTH_ZOOM_DIR"/}"
+            SMOOTH_ZOOM_PATCHED=$((SMOOTH_ZOOM_PATCHED + 1))
+        else
+            rm -f "$SMOOTH_ZOOM_SMALI.tmp"
+        fi
+    done <<< "$(grep -rlF -- "AvailableFeature;->SMOOTH_ZOOM:" "$SMOOTH_ZOOM_DIR"/smali* 2> /dev/null)"
+    if [[ "$SMOOTH_ZOOM_PATCHED" == "0" ]]; then
+        LOGW "Smooth zoom check not found in SamsungCamera.apk, skipping"
+    fi
+    unset SMOOTH_ZOOM_DIR SMOOTH_ZOOM_SMALI SMOOTH_ZOOM_PATCHED
+fi
+unset SMOOTH_ZOOM_APK
