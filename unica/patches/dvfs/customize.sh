@@ -75,7 +75,17 @@ if [[ "$SOURCE_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME" != "$TARGET_DVFSAPP_CONFIG_S
         EVAL "cp -a \"$MODPATH/assets/siop_default.xml\" \"$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/ssrm_default.xml\""
     fi
 
-    # com/sec/android/sdhms/util/Feature
+    # com/sec/android/sdhms/util/Feature. R8 renames this class in every SDHMS build,
+    # so find it by the policy name it holds and fall back to the known path.
+    _SDHMS_DIR="$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk"
+    _SDHMS_FEATURE="$(grep -rlF "\"$SOURCE_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME\"" "$_SDHMS_DIR"/smali* 2> /dev/null \
+        | xargs -r grep -lF ".method static constructor <clinit>()V" 2> /dev/null)"
+    if [ "$(grep -c . <<< "$_SDHMS_FEATURE")" = "1" ]; then
+        SSRM_FEATURE_SMALI="${_SDHMS_FEATURE#"$_SDHMS_DIR/"}"
+    else
+        LOGW "SDHMS Feature class not found by \"$SOURCE_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME\", using $SSRM_FEATURE_SMALI"
+    fi
+    unset _SDHMS_DIR _SDHMS_FEATURE
     SMALI_PATCH "system" "system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk" \
         "$SSRM_FEATURE_SMALI" "replace" \
         "<clinit>()V" \
@@ -97,6 +107,12 @@ if [ -f "$SRC_DIR/target/$TARGET_CODENAME/dvfs/siop_model.xml" ]; then
     EVAL "cp -a \"$MODPATH/assets/siop_default.xml\" \"$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/siop_default.xml\""
     LOG "- Adding /system/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/$TARGET_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME.xml"
     EVAL "cp -a \"$SRC_DIR/target/$TARGET_CODENAME/dvfs/siop_model.xml\" \"$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/$TARGET_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME.xml\""
+    # Optional device changes on top of the stock policy, nothing is written on failure
+    if [ -f "$SRC_DIR/target/$TARGET_CODENAME/dvfs/siop_tweaks.py" ]; then
+        python3 "$SRC_DIR/target/$TARGET_CODENAME/dvfs/siop_tweaks.py" \
+            "$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/$TARGET_DVFSAPP_CONFIG_SSRM_POLICY_FILENAME.xml" \
+            || LOGW "Could not apply siop_tweaks.py, keeping the stock policy"
+    fi
     LOG "- Adding /system/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/ssrm_default.xml"
     EVAL "cp -a \"$MODPATH/assets/siop_default.xml\" \"$APKTOOL_DIR/system/priv-app/SamsungDeviceHealthManagerService/SamsungDeviceHealthManagerService.apk/assets/ssrm_default.xml\""
 else
