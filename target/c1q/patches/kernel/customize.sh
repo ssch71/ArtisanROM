@@ -1,4 +1,4 @@
-KERNEL_TAG="boot-c1q-20261016-025530"
+KERNEL_TAG="boot-c1q-20261220-141943"
 KERNEL_REPO="https://github.com/ssch71/not_samsung.sm8250-4.19/releases/download/$KERNEL_TAG"
 
 LOG_STEP_IN "- Downloading not_kernel ($KERNEL_TAG)"
