@@ -1,0 +1,4 @@
+id=bootanim_projection
+name=Boot animation projection from the active display mode
+author=ssch71
+description=The Samsung bootanimation projects the display from /sys/class/lcd/panel/vrr_state, which the S20 panel driver reports as the user FHD+/HD+ size while the legacy HWC still runs at 1440x3200. Use the active display mode instead.

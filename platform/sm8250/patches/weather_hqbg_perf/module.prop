@@ -1,0 +1,4 @@
+id=weather_hqbg_perf
+name=Weather HQ background on SM8250
+author=ssch71
+description=Classify SM8250 as a high-performance device in Samsung Weather so the animated HQ background character is used instead of the static LOWEST fallback.

@@ -1,0 +1,6 @@
+id=autohotspot_unbind
+name=Forget the auto hotspot service on unbind
+version=v1
+versionCode=1
+author=MinsOS
+description=After unbinding the auto hotspot service, system_server keeps the dead binder and calls it on every Wi-Fi scan. Clear the reference, as the disconnect callback already does (I-229).

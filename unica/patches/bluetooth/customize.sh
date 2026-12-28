@@ -281,10 +281,62 @@ elif xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | \
     # BP4A.251205.006 (S24U base): ldrb w8, [x20, #0xd35]
     VK_FROM="88d6743948050037"
     VK_TO="88d674392a000014"
+elif xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | \
+        grep -q "88d6523948050037"; then
+    VK_FROM="88d6523948050037"
+    VK_TO="88d652392a000014"
 fi
 
 HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
     "$VK_FROM" "$VK_TO" > /dev/null
+
+# Fix le_impl getting stuck in DISARMING when LE Create Connection Cancel fails
+# Some controllers silently drop a pending LE (Extended) Create Connection and
+# reject the following cancel with COMMAND_DISALLOWED (0x0c) without ever sending
+# LE Connection Complete. on_create_connection_cancel_complete() then acks the
+# pause but leaves connectability_state_ at DISARMING, so the next OnPause()
+# never acks, LeAddressManager stays paused forever and every new advertising
+# set stalls after its random address step, leaking all controller adv slots.
+# Force the state back to DISARMED on that error path (drops a duplicate
+# Samsung [BLE_STACK] log call to make room).
+# Before: [adrp x0, ..; add x0, x0, ..; tst w8, #1; csinc x1, x9, x21, ne; bl ..]
+# After: [str wzr, [x20, #0x198]; nop; nop; nop; nop]
+# Only seen with the SM8250 (S20/Note20) controller, so keep it there.
+if [[ "$TARGET_PLATFORM" == "sm8250" ]]; then
+    if xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "e8034039e90b40f960d9ffb0004021911f0100722115959ae1530494884646391f05007121030054"; then
+        LOG "- Applying \"Fix LE connection state machine stuck in DISARMING\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "e8034039e90b40f960d9ffb0004021911f0100722115959ae1530494884646391f05007121030054" \
+            "e8034039e90b40f99f9a01b91f2003d51f2003d51f2003d51f2003d5884646391f05007121030054" > /dev/null
+    elif xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "e8034039e90b40f960d9ff9000e02a911f0100722115959a27560494884646391f05007121030054"; then
+        LOG "- Applying \"Fix LE connection state machine stuck in DISARMING\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "e8034039e90b40f960d9ff9000e02a911f0100722115959a27560494884646391f05007121030054" \
+            "e8034039e90b40f99f9a01b91f2003d51f2003d51f2003d51f2003d5884646391f05007121030054" > /dev/null
+    else
+        LOGW "No known LE create connection cancel fix available for the supplied libbluetooth_jni.so"
+    fi
+
+    # The SM8250 controller sometimes drops an LE link without ever sending Disconnection
+    # Complete (HCI Disconnect on it is rejected with 0x12), then hands the same handle to the
+    # next connection. GD defers that Connection Complete until the old handle disconnects,
+    # which never happens, so the new link and any later create cancel result hang forever.
+    # Tear the stale connection down via on_le_disconnect (CONNECTION_TIMEOUT) and only fall
+    # back to deferring if the handle is somehow still registered.
+    if xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "804340f9e103152ab8e10094000c0036e8030191e0f30091f30301914beaea9768208052e9034139cb348052a80319b8a83e4092f6a8fff0d6561491a87f3ba92cfd41d3"; then
+        LOG "- Applying \"Drop stale LE connection on handle reuse\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "804340f9e103152ab8e10094000c0036e8030191e0f30091f30301914beaea9768208052e9034139cb348052a80319b8a83e4092f6a8fff0d6561491a87f3ba92cfd41d3" \
+            "804340f9e103152ab8e10094000c0036e0031caae103152a02018052f4f7ff97804340f9e103152ab0e10094000b0036f6a8fff0d6561491b7a7ff90f71635911d000014" > /dev/null
+    elif xxd -p -c 0 "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" | grep -q "804340f9e103152ab8e10094000c0036e8030191e0f30091f3030191e7e6ea9768208052e9034139cb348052a80319b8a83e4092f6a8ffb0d6ee1691a87f3ba92cfd41d3"; then
+        LOG "- Applying \"Drop stale LE connection on handle reuse\" to apex_payload/lib64/libbluetooth_jni.so"
+        HEX_PATCH "$TMP_DIR/unknown/apex_payload/lib64/libbluetooth_jni.so" \
+            "804340f9e103152ab8e10094000c0036e8030191e0f30091f3030191e7e6ea9768208052e9034139cb348052a80319b8a83e4092f6a8ffb0d6ee1691a87f3ba92cfd41d3" \
+            "804340f9e103152ab8e10094000c0036e0031caae103152a02018052f4f7ff97804340f9e103152ab0e10094000b0036f6a8ffb0d6ee169197a7ffd0f77235911d000014" > /dev/null
+    else
+        LOGW "No known LE stale handle fix available for the supplied libbluetooth_jni.so"
+    fi
+fi
 
 BUILD_APK_IN_APEX "$BT_APK"
 BUILD_APK_IN_APEX "$TMP_DIR/unknown/apex_payload/javalib/framework-bluetooth.jar"

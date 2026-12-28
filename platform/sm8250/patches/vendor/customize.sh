@@ -1,15 +1,30 @@
-LOG_STEP_IN "- Replacing vibrator blobs with a73xqxx"
-DELETE_FROM_WORK_DIR "vendor" "bin/hw/vendor.samsung.hardware.vibrator@2.2-service"
-DELETE_FROM_WORK_DIR "vendor" "etc/init/vendor.samsung.hardware.vibrator@2.2-service.rc"
-DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.0.so"
-DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.1.so"
-DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.2.so"
+VIB_FILES=(
+    "bin/hw/vendor.samsung.hardware.vibrator-service"
+    "etc/init/vendor.samsung.hardware.vibrator-default.rc"
+    "etc/vintf/manifest/vendor.samsung.hardware.vibrator-default.xml"
+    "lib64/vendor.samsung.hardware.vibrator-V3-ndk_platform.so"
+)
+VIB_OK=true
+for VIB_FILE in "${VIB_FILES[@]}"; do
+    [ -e "$SRC_DIR/prebuilts/samsung/a73xqxx/vendor/$VIB_FILE" ] || VIB_OK=false
+done
+if $VIB_OK; then
+    LOG_STEP_IN "- Replacing vibrator blobs with a73xqxx"
+    DELETE_FROM_WORK_DIR "vendor" "bin/hw/vendor.samsung.hardware.vibrator@2.2-service"
+    DELETE_FROM_WORK_DIR "vendor" "etc/init/vendor.samsung.hardware.vibrator@2.2-service.rc"
+    DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.0.so"
+    DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.1.so"
+    DELETE_FROM_WORK_DIR "vendor" "lib64/vendor.samsung.hardware.vibrator@2.2.so"
 
-ADD_TO_WORK_DIR "a73xqxx" "vendor" "bin/hw/vendor.samsung.hardware.vibrator-service" 0 2000 755 "u:object_r:hal_vibrator_default_exec:s0"
-ADD_TO_WORK_DIR "a73xqxx" "vendor" "etc/init/vendor.samsung.hardware.vibrator-default.rc" 0 0 644 "u:object_r:vendor_configs_file:s0"
-ADD_TO_WORK_DIR "a73xqxx" "vendor" "etc/vintf/manifest/vendor.samsung.hardware.vibrator-default.xml" 0 0 644 "u:object_r:vendor_configs_file:s0"
-ADD_TO_WORK_DIR "a73xqxx" "vendor" "lib64/vendor.samsung.hardware.vibrator-V3-ndk_platform.so" 0 0 644 "u:object_r:vendor_configs_file:s0"
-LOG_STEP_OUT
+    ADD_TO_WORK_DIR "a73xqxx" "vendor" "bin/hw/vendor.samsung.hardware.vibrator-service" 0 2000 755 "u:object_r:hal_vibrator_default_exec:s0"
+    ADD_TO_WORK_DIR "a73xqxx" "vendor" "etc/init/vendor.samsung.hardware.vibrator-default.rc" 0 0 644 "u:object_r:vendor_configs_file:s0"
+    ADD_TO_WORK_DIR "a73xqxx" "vendor" "etc/vintf/manifest/vendor.samsung.hardware.vibrator-default.xml" 0 0 644 "u:object_r:vendor_configs_file:s0"
+    ADD_TO_WORK_DIR "a73xqxx" "vendor" "lib64/vendor.samsung.hardware.vibrator-V3-ndk_platform.so" 0 0 644 "u:object_r:vendor_configs_file:s0"
+    LOG_STEP_OUT
+else
+    LOGW "a73xqxx AIDL vibrator blobs are not in prebuilts, keeping the stock vibrator HAL"
+fi
+unset VIB_FILES VIB_OK VIB_FILE
 
 if [[ "$TARGET_CODENAME" == "x1q" || \
       "$TARGET_CODENAME" == "y2q" || \
@@ -32,24 +47,7 @@ if [[ "$TARGET_CODENAME" == "x1q" || \
     LOG_STEP_OUT
 fi
 
-LOG_STEP_IN "- Adding 32-bit WFD blobs"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libhdcp_client_aidl.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libhdcp2.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libremotedisplay_wfd.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libremotedisplayservice.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libsecuibc.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/libstagefright_hdcp.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/vendor.samsung.hardware.security.hdcp.wifidisplay-V2-ndk.so"
-DELETE_FROM_WORK_DIR "system" "system/lib64/wfd_log.so"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/bin/insthk" 0 2000 755 "u:object_r:insthk_exec:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/bin/remotedisplay" 0 2000 755 "u:object_r:remotedisplay_exec:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/libhdcp2.so" 0 0 644 "u:object_r:system_lib_file:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/libremotedisplay_wfd.so" 0 0 644 "u:object_r:system_lib_file:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/libremotedisplayservice.so" 0 0 644 "u:object_r:system_lib_file:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/libsecuibc.so" 0 0 644 "u:object_r:system_lib_file:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/libstagefright_hdcp.so" 0 0 644 "u:object_r:system_lib_file:s0"
-ADD_TO_WORK_DIR "r9qxxx" "system" "system/lib/wfd_log.so" 0 0 644 "u:object_r:system_lib_file:s0"
-
+# 32-bit WFD / Smart View stack: see ../wfd_smartview_fix
 echo "Remove DualDAR mount points"
 sed -i "/keydata/d" "$WORK_DIR/vendor/etc/fstab.qcom"
 sed -i "/keyrefuge/d" "$WORK_DIR/vendor/etc/fstab.qcom"
@@ -66,6 +64,14 @@ LOG_STEP_OUT
 
 LOG_STEP_IN "- Enabling Vulkan"
 SET_PROP "vendor" "ro.hwui.use_vulkan" "true"
+LOG_STEP_OUT
+
+# Memory Guardian only offers "Speed up the app in use" when Chimera reports the Aggressive mode,
+# which ChimeraManager's PreferenceProvider gates on ro.slmk.use_bg_keeping_policy. The S911N donor
+# sets it; the kona vendor does not. It also lets the mode switch drive lmkd's background keeping
+# policy (lmkd parameter 19), which is userspace lmkd logic with no kernel dependency.
+LOG_STEP_IN "- Enabling the Memory Guardian app focus mode"
+SET_PROP "vendor" "ro.slmk.use_bg_keeping_policy" "true"
 LOG_STEP_OUT
 
 LOG_STEP_IN "- wifi+security Prop"
@@ -127,6 +133,19 @@ LOG_STEP_OUT
 LOG_STEP_IN "- Removing 24-bit deep_buffer output (fixes no media sound on speaker)"
 sed -i '/<mixPort name="deep_buffer"/,/<\/mixPort>/d' "$WORK_DIR/vendor/etc/audio_policy_configuration_base.xml"
 sed -i 's/deep_buffer,//g' "$WORK_DIR/vendor/etc/audio_policy_configuration_base.xml"
+LOG_STEP_OUT
+
+# AudioService only accepts MODE_CALL_SCREENING when the loaded policy sets
+# call_screen_mode_supported. The kona HAL knows the mode, but the stock
+# base policy leaves it off, so call screening stays in MODE_RINGTONE and
+# the HAL rejects the VOICE_CALL capture ("voice call is not active").
+LOG_STEP_IN "- Enabling call screening audio mode"
+for f in "$WORK_DIR/vendor/etc/audio_policy_configuration_base.xml" \
+    "$WORK_DIR/vendor/etc/audio_policy_configuration.xml"; do
+    [ -f "$f" ] || continue
+    grep -q 'call_screen_mode_supported' "$f" && continue
+    sed -i 's|<globalConfiguration |<globalConfiguration call_screen_mode_supported="true" |' "$f"
+done
 LOG_STEP_OUT
 
 # Multi-resolution SurfaceFlinger builds take the native panel density from

@@ -1,0 +1,29 @@
+# MinsOS dualsim_n9860 (12-08, I-237): the SIM configuration and radio files that match the Note20 Ultra model.
+#
+# The Korean /vendor/bin/secril_config_svc writes ro.multisim.simslotcount "1" and persist.radio.multisim.config "ss".
+# The SM-N9860 one (secril_config_svc_ds) is run instead on the SM-N9860. The counts are read-only and the mode
+# persistent, so exactly one of the two runs; rilcommon no longer starts sim_config on fs, this file does.
+# ro.boot.em.model=SM-N9860 is what Lu's N9860 (BRI) shows (ops/inbox/lu_1426/last_recovery.log:390).
+on init
+    setprop vendor.minsos.sim_config ss
+
+on init && property:ro.boot.em.model=SM-N9860
+    setprop vendor.minsos.sim_config n9860
+
+service sim_config_ds /vendor/bin/secril_config_svc_ds SimConfig
+    user radio
+    group radio
+    oneshot
+    disabled
+
+on fs && property:vendor.minsos.sim_config=ss
+    exec_start sim_config
+
+on fs && property:vendor.minsos.sim_config=n9860
+    exec_start sim_config_ds
+
+# The stock N9860 rild goes over the Korean one; the RIL libraries stay the shared ones.
+# post-fs-data: in the namespace the radio services start in, before
+# class main starts ril-daemon (same place as dualsim_chn and dualsim_r8q).
+on post-fs-data && property:vendor.minsos.sim_config=n9860
+    mount none /vendor/minsos/ril_n9860/rild /vendor/bin/hw/rild bind

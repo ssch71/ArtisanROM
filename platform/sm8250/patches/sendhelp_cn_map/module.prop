@@ -1,0 +1,6 @@
+id=sendhelp_cn_map
+name=Emergency sharing map link on China firmware
+version=v1
+versionCode=1
+author=MinsOS, kltscx
+description=On a China CSC the emergency sharing app reads its map host from a package the donor lacks and is left with the name AMAP_MO_HOST. Start from the real host instead (I-271).

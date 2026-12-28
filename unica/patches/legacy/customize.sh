@@ -174,15 +174,29 @@ if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "35" ]; then
     if [ -f "$WORK_DIR/vendor/bin/hw/vendor.samsung.hardware.light-service" ] && \
             ! xxd -p -c 4 "$WORK_DIR/vendor/bin/hw/vendor.samsung.hardware.light-service" | grep -q "1853$"; then
         PATCHED=true
-        APPLY_PATCH "system" "system/framework/services.jar" \
-            "$MODPATH/lights/services.jar/0001-Backport-legacy-SehLights-HAL-code.patch"
+        LIGHTS_PATCH="$MODPATH/lights/services.jar/0001-Backport-legacy-SehLights-HAL-code.patch"
+        # Newer donors (X810 since 12/2026) call convertBacklightFloatToInt instead of
+        # convertBrightnessFloatToInt in BacklightAdapter; the rest of the code is the same.
+        DECODE_APK "system" "system/framework/services.jar"
+        if grep -qF "DisplayManagerInternal;->convertBacklightFloatToInt(F)I" \
+                "$APKTOOL_DIR/system/framework/services.jar/smali/com/android/server/display/LocalDisplayAdapter\$BacklightAdapter.smali"; then
+            LIGHTS_TMP="$(mktemp -d)"
+            sed "s/DisplayManagerInternal;->convertBrightnessFloatToInt(F)I/DisplayManagerInternal;->convertBacklightFloatToInt(F)I/" \
+                "$LIGHTS_PATCH" > "$LIGHTS_TMP/$(basename "$LIGHTS_PATCH")"
+            LIGHTS_PATCH="$LIGHTS_TMP/$(basename "$LIGHTS_PATCH")"
+        fi
+        APPLY_PATCH "system" "system/framework/services.jar" "$LIGHTS_PATCH"
+        [ -z "${LIGHTS_TMP:-}" ] || rm -rf "$LIGHTS_TMP"
+        unset LIGHTS_PATCH LIGHTS_TMP
     fi
 fi
 
 # Ensure config_num_physical_slots is configured (pre-API 36)
 # https://android.googlesource.com/platform/frameworks/opt/telephony/+/42e37234cee15c9f3fcfac0532110abfc8843b99%5E%21/#F0
 if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "36" ]; then
-    if [ ! "$(GET_PROP "ro.telephony.sim_slots.count")" ] && \
+    # Wi-Fi only targets have no secril_config_svc (no RIL), nothing to backport there
+    if [ -f "$WORK_DIR/vendor/bin/secril_config_svc" ] && \
+            [ ! "$(GET_PROP "ro.telephony.sim_slots.count")" ] && \
             ! grep -q "ro.telephony.sim_slots.count" "$WORK_DIR/vendor/bin/secril_config_svc" && \
             ! grep -q -r "config_num_physical_slots" "$WORK_DIR/vendor/overlay"; then
         DECODE_APK "system" "system/framework/telephony-common.jar"
@@ -413,6 +427,29 @@ if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "36" ]; then
     unset KERNEL_VERSION LEGACY_KERNEL
 fi
 
+# Support native zygote (pre-kernel 5.9)
+# - zygote_next goes through every capability it knows and aborts if the kernel does not have one of them
+#   (CAP_CHECKPOINT_RESTORE is 5.9+). No app can start anymore until the watchdog restarts the framework.
+# - Report the unknown ones as not in the bounding set. This path is never taken on newer kernels.
+if [ -f "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" ]; then
+    EXTRACT_KERNEL_IMAGE
+    KERNEL_VERSION="$(grep -a -o -m 1 "Linux version [0-9]*\.[0-9]*" "$TMP_DIR/out/kernel" | awk '{print $3}')"
+
+    if [ ! "$KERNEL_VERSION" ] || [ "${KERNEL_VERSION%%.*}" -lt "5" ] || \
+            { [[ "${KERNEL_VERSION%%.*}" == "5" ]] && [ "${KERNEL_VERSION#*.}" -lt "9" ]; }; then
+        if xxd -p -c 0 "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" | grep -q "1f040031200100541f000071f3008052e0d79f1a"; then
+            PATCHED=true
+            # [b.eq #0x3720] -> [nop]
+            HEX_PATCH "$WORK_DIR/system/system/lib64/libcap_rust.dylib.so" \
+                "1f040031200100541f000071f3008052e0d79f1a" "1f0400311f2003d51f000071f3008052e0d79f1a"
+        else
+            LOGW "Unknown libcap_rust.dylib.so, apps with a native zygote (Chrome) may restart the framework"
+        fi
+    fi
+
+    unset KERNEL_VERSION
+fi
+
 # Ensure sbauth support in target firmware
 TARGET_FIRMWARE_PATH="$(cut -d "/" -f 1 -s <<< "$TARGET_FIRMWARE")_$(cut -d "/" -f 2 -s <<< "$TARGET_FIRMWARE")"
 if [ -f "$WORK_DIR/system/system/bin/sbauth" ] && \
@@ -423,8 +460,12 @@ if [ -f "$WORK_DIR/system/system/bin/sbauth" ] && \
 fi
 
 # Ensure PASS support (pre-API 35)
+# One UI 9 donors define sec_pass_data_file in their own system_ext policy, so the label can exist
+# even when the old vendor does not have it. Without PASS the Gallery private album cannot move files.
 if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "35" ]; then
-    if ! grep -q "sec_pass_data_file" "$WORK_DIR/vendor/etc/selinux/vendor_file_contexts"; then
+    if ! grep -q -s "sec_pass_data_file" "$WORK_DIR/vendor/etc/selinux/vendor_file_contexts" \
+            "$WORK_DIR/system_ext/etc/selinux/system_ext_file_contexts" \
+            "$WORK_DIR/system/system/system_ext/etc/selinux/system_ext_file_contexts"; then
         PATCHED=true
         SMALI_PATCH "system" "system/framework/services.jar" \
             "smali/com/android/server/StorageManagerService.smali" "return" \
@@ -523,16 +564,22 @@ if [ "$TARGET_PLATFORM_SDK_VERSION" -lt "36" ]; then
             "onChange(Z)V" \
             "CLOUDY_WORK_MODE" \
             "1"
+        # The handler inner class index changes between builds ($8 on One UI 8, $11 on One UI 9)
+        USB_HANDLER="$(grep -l -F '"SUNNY_WORK_MODE"' \
+            "$APKTOOL_DIR/system/framework/services.jar/smali_classes2/com/android/server/usb/UsbHostRestrictor\$"*.smali | head -n 1)"
+        [ "$USB_HANDLER" ] || ABORT "UsbHostRestrictor handler class not found in services.jar"
+        USB_HANDLER="smali_classes2/com/android/server/usb/$(basename "$USB_HANDLER")"
         SMALI_PATCH "system" "system/framework/services.jar" \
-            "smali_classes2/com/android/server/usb/UsbHostRestrictor\$8.smali" "replace" \
+            "$USB_HANDLER" "replace" \
             "handleMessage(Landroid/os/Message;)V" \
             "SUNNY_WORK_MODE" \
             "0"
         SMALI_PATCH "system" "system/framework/services.jar" \
-            "smali_classes2/com/android/server/usb/UsbHostRestrictor\$8.smali" "replace" \
+            "$USB_HANDLER" "replace" \
             "handleMessage(Landroid/os/Message;)V" \
             "RAINY_RESTRICT_MODE" \
             "2"
+        unset USB_HANDLER
         SMALI_PATCH "system" "system/framework/services.jar" \
             "smali_classes2/com/android/server/usb/UsbService\$Lifecycle.smali" "replace" \
             "onBootPhase(I)V" \

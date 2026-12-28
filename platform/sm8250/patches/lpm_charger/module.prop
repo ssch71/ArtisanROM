@@ -1,0 +1,4 @@
+id=lpm_charger
+name=Off-mode charging screen
+author=MinsOS
+description=Removes the One UI 9 donor's AOSP /system/bin/charger. The SM8250 vendor starts it in off-mode charging, it takes the display before Samsung's lpm, and the screen showed only a still battery icon without the percentage.

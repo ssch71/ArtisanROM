@@ -1,0 +1,6 @@
+id=camera_108mp
+name=108MP picks the high resolution camera (Note20 Ultra, S20 Ultra)
+version=v1
+versionCode=1
+author=MinsOS, kltscx
+description=Samsung Camera only moves to the BACK_HIGH_RESOLUTION camera when the 108MP size is missing from the normal back camera's size list. On the Note20 Ultra (c2q) and S20 Ultra (z3q) it is in that list, so 108MP never switches. Drop that one check.

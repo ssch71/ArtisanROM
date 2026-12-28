@@ -341,7 +341,9 @@ SMALI_PATCH()
             mv "$FILE_PATH/$SMALI.tmp" "$FILE_PATH/$SMALI"
 
         AFTER="$(sha1sum "$FILE_PATH/$SMALI")"
-        if [[ "$BEFORE" == "$AFTER" ]]; then
+        if [[ "$BEFORE" == "$AFTER" ]] && [ ! -f "$FILE_PATH/$SMALI.tmp" ]; then
+            LOG "- Method \"$METHOD\" already returns the requested value, skipping"
+        elif [[ "$BEFORE" == "$AFTER" ]]; then
             LOGE "Failed to replace return value of method \"$METHOD\" in /$PARTITION/$FILE/$SMALI to \"$VALUE\""
             return 1
         fi

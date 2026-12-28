@@ -1,0 +1,6 @@
+id=dualsim_n9810
+name=Second SIM on the SM-N9810 Note20 5G
+version=v1
+versionCode=1
+author=MinsOS
+description=The Note20 runs the Korean single-SIM vendor (SM-N981N), whose SIM configuration service sets one slot. On the dual-SIM SM-N9810 only, the stock N9810 configuration service and rild are used instead; the RIL libraries stay the shared ones and the manifest declares the second slot. Same fix as dualsim_n9860 on the Note20 Ultra.
